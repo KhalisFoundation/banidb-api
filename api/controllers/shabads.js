@@ -25,8 +25,21 @@ const allFrom = `FROM Verse v
 
 const allColumnsWhere = 'AND s.ShabadID < 5000000';
 
+// The longest a search may run in the database. A search that matches nearly
+// every line (one common letter, say) can otherwise take minutes, holding a
+// connection until the proxy gives up after 240 s. MySQL stops the query and
+// fails it with ER_QUERY_TIMEOUT; MariaDB ignores the hint.
+const SEARCH_TIME_LIMIT = '/*+ MAX_EXECUTION_TIME(10000) */';
+const ER_QUERY_TIMEOUT = 3024;
+
 exports.search = async (req, res) => {
   let searchQuery = req.params.query;
+
+  // Only spaces: nothing to search for (it would match every line).
+  if (!searchQuery.trim()) {
+    lib.error('Nothing to search for.', res, 400, false);
+    return;
+  }
   let SourceID = req.query.source || '';
   let searchType = req.query.searchtype ? parseInt(req.query.searchtype, 10) : 0;
   let writer = parseInt(req.query.writer, 10) || null;
@@ -232,7 +245,10 @@ exports.search = async (req, res) => {
       ${groupBy}
       ORDER BY ${orderBy} ShabadID ASC`;
 
-    const row = await conn.query(`SELECT COUNT(*) FROM (${q}) AS count`, parameters);
+    const row = await conn.query(
+      `SELECT ${SEARCH_TIME_LIMIT} COUNT(*) FROM (${q}) AS count`,
+      parameters,
+    );
     const totalResults = row[0]['COUNT(*)'];
     const totalPages = Math.ceil(totalResults / results);
     if (page > totalPages) {
@@ -257,11 +273,10 @@ exports.search = async (req, res) => {
           .map(key => `${key}=${encodeURIComponent(req.query[key])}`)
           .join('&')}`;
       }
-      const rows = await conn.query(`${q} LIMIT ?, ?`, [
-        ...parameters,
-        (page - 1) * results,
-        results,
-      ]);
+      const rows = await conn.query(
+        `${q.replace('SELECT', `SELECT ${SEARCH_TIME_LIMIT}`)} LIMIT ?, ?`,
+        [...parameters, (page - 1) * results, results],
+      );
       const verses = rows.map(verse => lib.prepVerse(verse, true, liveSearch));
       resultsInfo.pageResults = verses.length;
       res.json({
@@ -275,7 +290,11 @@ exports.search = async (req, res) => {
       });
     }
   } catch (err) {
-    lib.error(err, res, 500);
+    if (err.errno === ER_QUERY_TIMEOUT) {
+      lib.error('The search took too long. Try a longer search.', res, 503, false);
+    } else {
+      lib.error(err, res, 500);
+    }
   } finally {
     if (conn) conn.release();
   }
