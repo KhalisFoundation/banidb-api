@@ -69,6 +69,15 @@ describe('API', () => {
     expect(res.headers.get('content-type')).toMatch(/^application\/json/);
   });
 
+  it('answers 400 at once for a search of only spaces, whatever its type', async () => {
+    for (const type of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+      const started = Date.now();
+      const res = await get(`/v2/search/%20%20?searchtype=${type}`);
+      expect([type, res.status]).toEqual([type, 400]);
+      expect(Date.now() - started).toBeLessThan(1000);
+    }
+  });
+
   it('answers /random with a shabad, never from a cache', async () => {
     for (const source of ['', '/G', '/D', '/all', '/x']) {
       const res = await get(`/v2/random${source}`);

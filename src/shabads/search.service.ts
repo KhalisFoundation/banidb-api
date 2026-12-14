@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { TYPES } from '@sttm/banidb';
 import anvaad from 'anvaad-js';
 import { prepVerse } from '../banidb/mappers';
+import { ApiError } from '../common/api-error';
 import * as ops from '../banidb/search-operators';
 import { int, parseDateTime, str } from '../common/input';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -23,6 +24,14 @@ import {
 // 6 main letters, 7 romanized first letters, 8 auto-detect (Meilisearch).
 export const SEARCH_TYPES: string[] = TYPES;
 
+// The longest a search may run in the database. A search that matches nearly
+// every line (one common letter, say) can otherwise take minutes, holding a
+// connection until the proxy gives up after 240 s. MySQL stops the query and
+// fails it with ER_QUERY_TIMEOUT; MariaDB ignores the hint.
+export const SEARCH_TIME_LIMIT_MS = 10_000;
+const TIME_LIMIT = `/*+ MAX_EXECUTION_TIME(${SEARCH_TIME_LIMIT_MS}) */`;
+const ER_QUERY_TIMEOUT = 3024;
+
 @Injectable()
 export class SearchService {
   private readonly omni: OmniSearch | null;
@@ -37,6 +46,8 @@ export class SearchService {
 
   async search(req: Request, query: string) {
     const params = req.query;
+    // Only spaces: nothing to search for (it would match every line).
+    if (!query.trim()) throw new ApiError('Nothing to search for.', 400);
     let searchQuery = query;
     const sourceId = (str(params.source) ?? '').substr(0, 1);
     let searchType = params.searchtype ? int(params.searchtype) : 0;
@@ -158,8 +169,8 @@ export class SearchService {
       ${groupBy}
       ORDER BY ${orderBy} ShabadID ASC`;
 
-    const [count] = await this.db.query<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM (${q}) AS count`,
+    const [count] = await this.limited<{ total: number }>(
+      `SELECT ${TIME_LIMIT} COUNT(*) AS total FROM (${q}) AS count`,
       parameters,
     );
     const totalResults = count.total;
@@ -173,7 +184,7 @@ export class SearchService {
     if (totalResults === 0) return { resultsInfo, verses: [] };
 
     if (page < totalPages) resultsInfo.pages.nextPage = nextPageUrl(req, page + 1);
-    const rows = await this.db.query(`${q} LIMIT ?, ?`, [
+    const rows = await this.limited(`${q.replace('SELECT', `SELECT ${TIME_LIMIT}`)} LIMIT ?, ?`, [
       ...parameters,
       (page - 1) * results,
       results,
@@ -181,5 +192,16 @@ export class SearchService {
     const verses = rows.map((row) => prepVerse(row, true, liveSearch));
     resultsInfo.pageResults = verses.length;
     return { resultsInfo, verses };
+  }
+
+  // A search query that ran past SEARCH_TIME_LIMIT_MS: tell the client, not a 500.
+  private async limited<T = Record<string, unknown>>(sql: string, values: unknown[]) {
+    try {
+      return await this.db.query<T>(sql, values);
+    } catch (error) {
+      if ((error as { errno?: number }).errno === ER_QUERY_TIMEOUT)
+        throw new ApiError('The search took too long. Try a longer search.', 503);
+      throw error;
+    }
   }
 }
