@@ -27,9 +27,9 @@ jobs:
       - name: Azure Login
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.BANIDBAPICONTAINERAI_AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.BANIDBAPICONTAINERAI_AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.BANIDBAPICONTAINERAI_AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.BANIDBAPICONTAINER_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.BANIDBAPICONTAINER_AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.BANIDBAPICONTAINER_AZURE_SUBSCRIPTION_ID }}
 
       - name: Build and push container image to registry
         uses: azure/container-apps-deploy-action@v2
@@ -38,8 +38,8 @@ jobs:
           _dockerfilePathKey_: _dockerfilePath_
           _targetLabelKey_: _targetLabel_
           registryUrl: khalis.azurecr.io
-          registryUsername: ${{ secrets.BANIDBAPICONTAINERAI_REGISTRY_USERNAME }}
-          registryPassword: ${{ secrets.BANIDBAPICONTAINERAI_REGISTRY_PASSWORD }}
+          registryUsername: ${{ secrets.BANIDBAPICONTAINER_REGISTRY_USERNAME }}
+          registryPassword: ${{ secrets.BANIDBAPICONTAINER_REGISTRY_PASSWORD }}
           containerAppName: banidb-api-container
           resourceGroup: devops
           imageToBuild: khalis.azurecr.io/banidb-api:${{ github.sha }}
