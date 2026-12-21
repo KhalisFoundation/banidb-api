@@ -1,0 +1,11 @@
+{
+  "env": {
+    "DB_POOL_SIZE": 20
+  },
+  "error_file": "err.log",
+  "log_date_format": "YYYY-MM-DD HH:mm:ss Z",
+  "name": "banidb-api",
+  "out_file": "out.log",
+  "script": "app.js",
+  "interpreter": "node"
+}
