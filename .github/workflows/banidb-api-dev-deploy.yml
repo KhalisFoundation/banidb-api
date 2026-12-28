@@ -44,4 +44,4 @@ jobs:
           resourceGroup: devops
           imageToBuild: khalis.azurecr.io/dev-banidb-api:${{ github.sha }}
           _buildArgumentsKey_: |
-            _buildArgumentsValues_
+            SSL_CA_LINK=${{ secrets.SSL_CA_LINK }}
