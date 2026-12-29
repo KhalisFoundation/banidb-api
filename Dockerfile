@@ -14,10 +14,13 @@ WORKDIR /app
 # The deploy workflow passes SSL_CA_LINK.
 # The application reads the certificate path from SSL_CA.
 ARG SSL_CA_LINK
-RUN mkdir -p /certs && \
-    if [ -n "$SSL_CA_LINK" ]; then \
-        wget -qO /certs/azure.pem "$SSL_CA_LINK"; \
-    fi
+
+RUN set -eu; \
+    test -n "$SSL_CA_LINK"; \
+    mkdir -p /certs; \
+    wget -O /certs/azure.pem "$SSL_CA_LINK"; \
+    test -s /certs/azure.pem; \
+    chmod 644 /certs/azure.pem
 
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
