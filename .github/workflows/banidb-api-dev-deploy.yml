@@ -31,17 +31,60 @@ jobs:
           tenant-id: ${{ secrets.DEVBANIDBAPI_AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.DEVBANIDBAPI_AZURE_SUBSCRIPTION_ID }}
 
-      - name: Build and push container image to registry
+      - name: Login to Azure Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: khalis.azurecr.io
+          username: ${{ secrets.DEVBANIDBAPI_REGISTRY_USERNAME }}
+          password: ${{ secrets.DEVBANIDBAPI_REGISTRY_PASSWORD }}
+
+      # ---------- Build ----------
+
+      - name: Build Docker image
+        env:
+          SSL_CA_LINK: ${{ secrets.SSL_CA_LINK }}
+          IMAGE_NAME: khalis.azurecr.io/dev-banidb-api:${{ github.sha }}
+        run: |
+          set -eu
+
+          test -n "$SSL_CA_LINK"
+
+          docker build \
+            --no-cache \
+            --build-arg "SSL_CA_LINK=$SSL_CA_LINK" \
+            --tag "$IMAGE_NAME" \
+            .
+
+      # ---------- Verify ----------
+
+      - name: Verify SSL certificate
+        env:
+          IMAGE_NAME: khalis.azurecr.io/dev-banidb-api:${{ github.sha }}
+        run: |
+          set -eu
+
+          docker run --rm \
+            --user node \
+            --entrypoint sh \
+            "$IMAGE_NAME" \
+            -c 'test -s /certs/azure.pem && test -r /certs/azure.pem && ls -lh /certs/azure.pem'
+
+      # ---------- Push ----------
+
+      - name: Push container image to registry
+        env:
+          IMAGE_NAME: khalis.azurecr.io/dev-banidb-api:${{ github.sha }}
+        run: |
+          docker push "$IMAGE_NAME"
+
+      # ---------- Deploy ----------
+
+      - name: Deploy to Azure Container Apps
         uses: azure/container-apps-deploy-action@v2
         with:
-          appSourcePath: ${{ github.workspace }}
-          _dockerfilePathKey_: _dockerfilePath_
-          _targetLabelKey_: _targetLabel_
           registryUrl: khalis.azurecr.io
           registryUsername: ${{ secrets.DEVBANIDBAPI_REGISTRY_USERNAME }}
           registryPassword: ${{ secrets.DEVBANIDBAPI_REGISTRY_PASSWORD }}
           containerAppName: dev-banidb-api
           resourceGroup: devops
-          imageToBuild: khalis.azurecr.io/dev-banidb-api:${{ github.sha }}
-          _buildArgumentsKey_: |
-            SSL_CA_LINK=${{ secrets.SSL_CA_LINK }}
+          imageToDeploy: khalis.azurecr.io/dev-banidb-api:${{ github.sha }}
