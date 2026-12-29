@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use BaniDB API in your research or software, please cite it using the metadata below."
+type: software
+title: "BaniDB API"
+abstract: "REST API and service layer for BaniDB, providing access to vetted Gurbani and Sikh reference data."
+authors:
+  - name: "Khalis Foundation and BaniDB Contributors"
+repository-code: "https://github.com/KhalisFoundation/banidb-api"
+url: "https://github.com/KhalisFoundation/banidb-api"
+license: MIT
+keywords:
+  - gurbani
+  - sikhi
+  - banidb
+  - api
+  - typescript
+  - nestjs
